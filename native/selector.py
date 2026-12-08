@@ -48,7 +48,7 @@ def self_test():
     print(json.dumps({'ok': True, 'checks': 12}))
 
 
-def capture():
+def capture(output_path=None, target_window=None):
     import tkinter as tk
     from PIL import Image, ImageEnhance, ImageGrab, ImageTk
 
@@ -66,9 +66,11 @@ def capture():
         except Exception:
             user32.SetProcessDPIAware()
 
-    previous = user32.GetForegroundWindow()
+    previous = target_window or user32.GetForegroundWindow()
     left, top = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
     width, height = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
+    if width*height > 100_000_000:
+        raise RuntimeError('屏幕总分辨率过大，请减少显示器后重试')
     frozen = ImageGrab.grab(all_screens=True).convert('RGB')
     width, height = frozen.size
     root = tk.Tk()
@@ -106,9 +108,13 @@ def capture():
         box = state['box']
         if not box or box[2] - box[0] < 2 or box[3] - box[1] < 2:
             return
-        output = io.BytesIO()
-        frozen.crop(box).save(output, 'PNG')
-        state['result'] = {'dataUrl': 'data:image/png;base64,' + base64.b64encode(output.getvalue()).decode('ascii')}
+        if output_path:
+            frozen.crop(box).save(output_path, 'PNG')
+            state['result'] = {'imagePath': str(output_path)}
+        else:
+            output = io.BytesIO()
+            frozen.crop(box).save(output, 'PNG')
+            state['result'] = {'dataUrl': 'data:image/png;base64,' + base64.b64encode(output.getvalue()).decode('ascii')}
         close()
 
     tk.Button(panel, text='取消', command=close, bg='#44464a', fg='white', relief='flat', padx=15, pady=4, cursor='hand2', font=('Microsoft YaHei UI', 10)).pack(side='left', padx=3)
@@ -186,7 +192,12 @@ if __name__ == '__main__':
         self_test()
     else:
         try:
-            result = capture()
+            import argparse
+            parser = argparse.ArgumentParser()
+            parser.add_argument('--output')
+            parser.add_argument('--target-window', type=int)
+            args = parser.parse_args()
+            result = capture(args.output, args.target_window)
         except Exception as exc:
             result = {'error': str(exc)}
         print(json.dumps(result, ensure_ascii=True), flush=True)

@@ -5,7 +5,7 @@ const { existsSync } = require('node:fs');
 const { homedir } = require('node:os');
 const path = require('node:path');
 const run = promisify(execFile);
-let busy = false;
+let busy = false, disposed = false, activeChild;
 
 function findPython() {
   const configured = vscode.workspace.getConfiguration('codexScreenshot').get('pythonPath');
@@ -17,7 +17,7 @@ function findPython() {
 }
 
 async function capture(context, status) {
-  if (busy) return;
+  if (busy || disposed) return;
   if (process.platform !== 'win32') {
     vscode.window.showErrorMessage('当前截图控件支持 Windows 本地桌面。');
     return;
@@ -27,60 +27,66 @@ async function capture(context, status) {
     vscode.window.showErrorMessage('请先安装 OpenAI Codex 扩展。');
     return;
   }
+  // A background extension host must never target another VS Code window.
+  if (!vscode.window.state.focused) return;
   busy = true;
-  status.text = '$(loading~spin) 框选截图';
+  status.text = '$(loading~spin)';
   try {
     await codex.activate();
-    // Keep the existing chat; opening the sidebar never creates a new chat.
-    await vscode.commands.executeCommand('chatgpt.openSidebar');
-    const native = path.join(context.extensionPath, 'native');
-    const { stdout } = await run(findPython(), [path.join(native, 'selector.py')], {
-      windowsHide: true, timeout: 180000, maxBuffer: 48*1024*1024, encoding: 'utf8',
-    });
-    const result = JSON.parse(stdout.trim());
-    if (result.cancelled) return;
-    if (result.error) throw new Error(result.error);
-    const prefix = 'data:image/png;base64,';
-    if (typeof result.dataUrl !== 'string' || !result.dataUrl.startsWith(prefix)) throw new Error('截图工具没有返回图片');
-    const bytes = Buffer.from(result.dataUrl.slice(prefix.length), 'base64');
-    if (!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('图片格式无效');
+    if (disposed || !vscode.window.state.focused) return;
     const directory = vscode.Uri.joinPath(context.globalStorageUri, 'captures');
     await vscode.workspace.fs.createDirectory(directory);
-    const uri = vscode.Uri.joinPath(directory, `screenshot-${Date.now()}.png`);
-    await vscode.workspace.fs.writeFile(uri, bytes);
-    // Paste a real image into a uniquely identified composer. The helper never
-    // presses Enter or changes existing prompt text. Fall back to Codex's
-    // contributed file command if accessibility is unavailable.
-    let pasted = false;
-    if (Number.isSafeInteger(result.targetWindow) && result.targetWindow > 0) {
-      try {
-        const { stdout: pasteOutput } = await run('powershell.exe', [
-          '-NoProfile','-STA','-ExecutionPolicy','Bypass','-File',path.join(native,'paste.ps1'),
-          '-TargetWindow', String(result.targetWindow), '-ImagePath', uri.fsPath,
-        ], { windowsHide: true, timeout: 20000, encoding: 'utf8' });
-        pasted = JSON.parse(pasteOutput.trim()).ok === true;
-      } catch { /* the file command below remains available */ }
+    if (disposed || !vscode.window.state.focused) return;
+    async function bridge(args) {
+      const task = run(findPython(), [
+        path.join(context.extensionPath, 'native', 'bridge.py'),
+        '--surface', 'vscode', '--owner-pid', String(process.pid), ...args,
+      ], { windowsHide: true, timeout: 200000, maxBuffer: 1024*1024, encoding: 'utf8' });
+      activeChild = task.child;
+      const { stdout } = await task;
+      return JSON.parse(stdout.replace(/^\uFEFF/, '').trim());
     }
-    if (!pasted) {
-      await vscode.commands.executeCommand('chatgpt.addFileToThread', uri);
-      vscode.window.setStatusBarMessage('截图已作为图片文件加入 Codex 输入框', 4000);
-    } else {
-      vscode.window.setStatusBarMessage('截图已粘贴到 Codex 输入框', 4000);
+    // A new draft has no session ID yet. Locate its live composer directly.
+    // Opening the sidebar unconditionally can switch away from a chat editor.
+    let target = await bridge(['--probe', '--wait', '1']);
+    if (disposed || !vscode.window.state.focused || target.cancelled || target.busy) return;
+    if (!target.ok && target.code === 'composer_missing') {
+      await vscode.commands.executeCommand('chatgpt.openSidebar');
+      if (disposed || !vscode.window.state.focused) return;
+      target = await bridge(['--probe']);
+    }
+    if (disposed || !vscode.window.state.focused || target.cancelled || target.busy) return;
+    if (!target.ok) throw new Error(target.error || '无法定位当前 Codex 输入框');
+    const result = await bridge(['--target', String(target.target), '--snapshot', JSON.stringify(target), '--store', directory.fsPath]);
+    if (disposed || result.cancelled || result.busy) return;
+    if (!result.ok || !result.pasted) {
+      const saved = result.imagePath ? `\n图片保存在：${result.imagePath}` : '';
+      throw new Error((result.error || '图片未能加入输入框') + saved);
     }
   } catch (error) {
-    vscode.window.showErrorMessage(`Codex 截图失败：${error.message}`);
+    if (!disposed) vscode.window.showErrorMessage(`Codex 截图：${error.message}`);
   } finally {
+    activeChild = undefined;
     busy = false;
-    status.text = '$(screen-full) 截图 → Codex';
+    if (!disposed) status.text = '$(screen-full)';
   }
 }
 
+function deactivate() {
+  disposed = true;
+  // The broker's kill-on-close job also reaps the selector and UIA worker.
+  if (activeChild && !activeChild.killed) activeChild.kill();
+}
+
 function activate(context) {
+  disposed = false;
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 150);
-  status.text = '$(screen-full) 截图 → Codex';
-  status.tooltip = '框选截图，直接加入当前 Codex 输入框';
+  status.text = '$(screen-full)';
+  status.name = 'Codex 截图';
+  status.tooltip = '框选截图，加入此窗口的 Codex 输入框';
   status.command = 'codexScreenshot.capture';
   status.show();
-  context.subscriptions.push(status, vscode.commands.registerCommand('codexScreenshot.capture', () => capture(context, status)));
+  context.subscriptions.push(status, { dispose: deactivate },
+    vscode.commands.registerCommand('codexScreenshot.capture', () => capture(context, status)));
 }
-module.exports = { activate, findPython };
+module.exports = { activate, deactivate, findPython };

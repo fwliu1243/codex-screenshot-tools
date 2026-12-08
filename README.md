@@ -1,54 +1,105 @@
-# Codex 截图按钮（Windows）
+# Codex 截图按钮 · Windows
 
-给 Codex 桌面端和 VS Code 中的 Codex 加上截图入口，复用同一套本地框选工具。
+[下载 v0.2.1](https://github.com/fwliu1243/codex-screenshot-tools/releases/tag/v0.2.1) · [版本记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-## 桌面端
+为 Codex 桌面端和 VS Code 提供框选截图入口。拖动选择区域，确认后图片直接加入当前输入框，保留已有文字；消息由用户自行发送。
 
-双击 **启动Codex截图.vbs**。打开并聚焦 Codex 桌面窗口时，会在窗口右下区域出现一个与 DSH 风格接近的细线截图图标；切到其他软件时自动隐藏。
+这是独立的社区工具，未与 OpenAI 关联。
 
-点击截图图标、拖动框选、松开后在选区旁点“确定”，截图就会通过剪贴板粘贴进当前 Codex 输入框。`Enter` 确定、`Esc` 取消。右键浮动按钮可以退出。窗口移动通过 Windows WinEvent 事件同步，保留低频恢复检查；移动时不依靠定时轮询。
+## 功能
 
-这是独立的浮动控件，不会修改 Codex 安装文件。暂不随 Windows 开机自动启动。
+- **桌面端入口**：截图图标位于输入框下方的权限按钮（例如 Full access）旁，随窗口移动，在其他应用处于前台时隐藏。
+- **VS Code 入口**：Codex 面板标题栏、状态栏和命令面板均可启动截图，新对话无需先发送消息。
+- **就近确认**：完成框选后，选区旁显示“取消／确定”；支持 `Enter` 确定和 `Esc` 取消。
+- **多屏支持**：支持多显示器、负坐标与 DPI 缩放。
+- **操作隔离**：绑定发起截图的窗口，桌面端与 VS Code 分别管理；与 [DSH 截图控件](https://github.com/fwliu1243/dsh-composer-screenshot) 共用捕获互斥锁。
+- **进程回收**：捕获超时、宿主退出或扩展释放时回收辅助进程，桌面连接器保持单实例。
 
-## VS Code
+## 运行环境
 
-从本仓库生成的 VSIX 安装扩展：
+- Windows 10 / 11 本地桌面。
+- Python 3.10 或更新版本，包含 Tkinter，并已安装 Pillow。
+- VS Code 入口需要安装官方 `openai.chatgpt` 扩展。
 
-```sh
-code --install-extension dist/codex-screenshot-tools-0.1.1.vsix
+使用现有 Python 时，可先检查依赖：
+
+```powershell
+python -m pip install Pillow
+python -c "import PIL, tkinter; print('依赖就绪')"
 ```
 
-安装后，Codex 面板标题栏会多一个截图图标，VS Code 右下状态栏也有“截图 → Codex”。命令面板中也可运行“Codex: 截图并加入当前输入框”。如果当前 VS Code 窗口未显示新按钮，执行“Developer: Reload Window”。
+工具优先查找 DSH 内置 Python 和 `%USERPROFILE%\miniconda3`。VS Code 还会尝试 PATH 中的 `python`，也可通过设置 `codexScreenshot.pythonPath` 指定解释器。桌面快捷启动器识别前两种默认路径；其他 Python 安装方式请使用下文的直接启动命令。
 
-截图优先作为图片粘贴到输入框；如果 Windows 可访问性接口无法唯一识别输入框，则调用 Codex 的 `chatgpt.addFileToThread` 命令，将截图作为图片文件加入草稿。
+## 安装 VS Code 扩展
 
-## 共同交互
+1. 从 [GitHub Releases](https://github.com/fwliu1243/codex-screenshot-tools/releases/tag/v0.2.1) 下载 `codex-screenshot-tools-0.2.1.vsix`。
+2. 在 VS Code 运行“Extensions: Install from VSIX...”，选择该文件；或在下载目录执行：
 
-- 框选过程中没有确认按钮；松开后才在选区旁显示“取消／确定”。
-- 靠近屏幕底部时，工具栏会自动翻到上方。
-- 支持多显示器、负坐标与 DPI 感知。
-- 确定只会加入当前草稿，不会按发送或清除已有文字。
-- 未能唯一定位输入框时，不会把图片粘贴到其他编辑器；桌面版会显示提示，VS Code 版会尝试文件附件。
+```powershell
+code --install-extension .\codex-screenshot-tools-0.2.1.vsix --force
+```
 
-## 环境和兼容范围
+3. 已运行旧版扩展时，执行“Developer: Reload Window”。打开 Codex 面板，点击标题栏截图图标，或运行“Codex: 截图并加入当前输入框”。
 
-- Windows 10/11 本地桌面。
-- Python + Pillow + Tkinter。优先使用 DSH 自带 Python，其次使用 Miniconda；VS Code 设置 `codexScreenshot.pythonPath` 可指定自己的 Python。
-- VS Code 需要安装 `openai.chatgpt`（Codex）。
-- 当前输入框名称按本机 Codex 桌面 `26.1201.5006` 与 VS Code 扩展 `26.51201.41126` 适配；插件升级或使用其他界面语言后，输入框名称变化可能导致自动粘贴不可用。
-- 桌面端浮动按钮依靠 Codex 窗口进程识别，适配 Windows Store 的 `OpenAI.Codex` 安装。
-- 输入框名称只接受明确的 Codex 名称。捕获窗口有约 170 秒的自动关闭保护。
+状态栏也提供同一操作。只有未找到可见输入框时，扩展才尝试打开 Codex 侧栏。
 
-## 图片保存和剪贴板
+## 安装桌面工具
 
-桌面版截图保存在 `%LOCALAPPDATA%\CodexScreenshot\captures`；VS Code 版保存在扩展自己的 global storage 的 `captures` 目录，供附件读取。图片会保留，便于草稿继续使用，请按需清理。成功粘贴时会把截图放进系统剪贴板，替换原剪贴板内容。所有捕获和保存都在本机进行；发送图片到模型由 Codex 的正常发送流程决定。
+从同一发行页下载 `codex-screenshot-tools-0.2.1-windows.zip`，解压到长期保留的目录。使用默认 Python 路径时，在解压目录执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-desktop.ps1
+```
+
+安装后立即启动连接器，并为当前用户添加登录启动项。双击 `启动Codex截图.vbs` 也可手动启动。打开 Codex 桌面端的聊天输入框，即可看到权限按钮旁的截图图标。
+
+其他 Python 安装方式可直接启动：
+
+```powershell
+pythonw .\native\desktop.py
+```
+
+此方式不会添加登录启动项。右键截图图标可退出连接器。移除默认安装的登录启动项：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-desktop.ps1 -Uninstall
+```
+
+连接器使用 Windows 可访问性接口定位输入框，不修改 Codex 安装文件。窗口移动通过原生窗口事件同步；定位结果会缓存，避免持续遍历聊天记录。Codex 关闭后连接器可等待其重新打开；离开 Codex 15 秒后回收可访问性检测子进程。
+
+## 使用说明与限制
+
+- 点击截图图标，拖动框选，松开鼠标后点击选区旁的“确定”。再次拖动可重新选择区域。
+- 截图加入当前草稿后不会自动发送，也不会弹出成功通知。
+- 切换窗口、关闭原窗口或检测到输入框更换时，自动插入会停止；已生成的截图保留在本机。
+- 多个客户端同时发起截图时，只接受一个捕获操作。
+- VS Code 中点击到出现截图界面可能有约半秒等待，实际耗时取决于辅助进程启动及设备性能。
+- 本版验证环境为 Codex 桌面端 `26.1201.5006`、VS Code `1.149.0`、Codex 扩展 `26.51201.41126`。上游界面变化后，控件定位可能需要适配。
+- “完成 Windows 设置以继续”属于官方 Codex 扩展的环境配置提示；本工具不会代替该配置或更改其权限设置。
+
+## 本地数据
+
+截图保存在本机，需按需自行清理：
+
+| 客户端 | 截图目录 |
+| --- | --- |
+| Codex 桌面端 | `%LOCALAPPDATA%\CodexScreenshot\captures` |
+| VS Code | 扩展 global storage 下的 `captures` 目录，常见路径为 `%APPDATA%\Code\User\globalStorage\fwliu1243.codex-screenshot-tools\captures` |
+
+插入图片时会替换系统剪贴板内容。工具不自行上传截图或发送聊天消息；用户发送后，由 Codex 按其自身流程处理附件。
+
+桌面诊断日志位于 `%LOCALAPPDATA%\CodexScreenshot\desktop.log`，最多保留两份各 128 KiB 的日志，不记录聊天正文或截图内容。发行包不包含截图、聊天记录、个人配置或本地测试资料。
 
 ## 开发
 
-```sh
+```powershell
 npm run check
 npm test
-npx @vscode/vsce package --no-dependencies --skip-license --out dist/codex-screenshot-tools-0.1.1.vsix
+npx @vscode/vsce package --no-dependencies --out dist/codex-screenshot-tools-0.2.1.vsix
 ```
 
-`native/selector.py` 是框选工具；`native/paste.ps1` 校验窗口、唯一定位输入框并粘贴；`native/desktop.py` 是浮动控件；`vscode/extension.cjs` 提供 VS Code 按钮和截图命令。未修改 OpenAI 产品的程序文件，也未向 marketplace 发布。
+测试覆盖新对话、侧栏未显示、多输入框、焦点切换、并发、取消、无效输出、超时、释放，以及 Windows 强制终止后的子进程回收。原生选择器另有选区和工具栏边界检查。升级 Codex 后仍需复查实际加图兼容性。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 fwliu1243。

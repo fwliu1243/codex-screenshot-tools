@@ -2,9 +2,9 @@
   "name": "codex-screenshot-tools",
   "displayName": "Codex 截图按钮",
   "description": "框选屏幕并把截图加入当前 Codex 输入框，包含面板工具栏和状态栏按钮。",
-  "version": "0.1.1",
+  "version": "0.2.1",
   "publisher": "fwliu1243",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -28,7 +28,10 @@
         "command": "codexScreenshot.capture",
         "title": "截图并加入当前输入框",
         "category": "Codex",
-        "icon": "$(screen-full)"
+        "icon": {
+          "light": "icons/capture-light.svg",
+          "dark": "icons/capture-dark.svg"
+        }
       }
     ],
     "menus": {
@@ -53,7 +56,7 @@
     }
   },
   "scripts": {
-    "check": "node --check vscode/extension.cjs && python -m py_compile native/desktop.py native/selector.py",
-    "test": "node tests/extension.test.cjs && python native/selector.py --self-test"
+    "check": "node --check vscode/extension.cjs && python -m py_compile native/desktop.py native/selector.py native/runtime.py native/bridge.py",
+    "test": "node tests/extension.test.cjs && python native/selector.py --self-test && python tests/test_runtime.py"
   }
 }
