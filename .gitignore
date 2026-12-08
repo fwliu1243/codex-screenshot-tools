@@ -1,0 +1,7 @@
+node_modules/
+dist/
+work/
+__pycache__/
+*.py[cod]
+*.vsix
+*.log

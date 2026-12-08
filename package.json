@@ -1,0 +1,59 @@
+{
+  "name": "codex-screenshot-tools",
+  "displayName": "Codex 截图按钮",
+  "description": "框选屏幕并把截图加入当前 Codex 输入框，包含面板工具栏和状态栏按钮。",
+  "version": "0.1.1",
+  "publisher": "fwliu1243",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./vscode/extension.cjs",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fwliu1243/codex-screenshot-tools.git"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "codexScreenshot.capture",
+        "title": "截图并加入当前输入框",
+        "category": "Codex",
+        "icon": "$(screen-full)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "codexScreenshot.capture",
+          "when": "view == chatgpt.sidebarView || view == chatgpt.sidebarSecondaryView",
+          "group": "navigation@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Codex 截图",
+      "properties": {
+        "codexScreenshot.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "可选：本机 Python 可执行文件路径，需要 Pillow 和 Tkinter。",
+          "scope": "machine"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check": "node --check vscode/extension.cjs && python -m py_compile native/desktop.py native/selector.py",
+    "test": "node tests/extension.test.cjs && python native/selector.py --self-test"
+  }
+}
